@@ -4,6 +4,8 @@
 共有サービスではありません。各利用者が自分のCloudflareアカウント、ドメイン、Macを使って
 セルフホストします。
 
+この投函口はClaude専用ではありません。OAuth（Cloudflare Access の Managed OAuth、動的クライアント登録＋PKCE）に沿ったクライアントなら接続できます。2026-11-12に、Meta の Muse のカスタムコネクタから同じ手順で接続し、3つの道具が使えることを実機で確認しました（末尾の「Museからも接続できる」参照）。
+
 外向きのMCPにある道具は、会話を預ける `deposit_conversation` と、エージェントの伝言板（`post_message` / `read_messages`）だけです。Mac内の会話を一覧したり
 読み出したりする道具は公開しません。外から読めるのは、伝言板に書かれたものだけです（書かれた伝言は、保存する前に鍵やトークンの形をしたものを伏せます）。受け取った会話はMacの
 `~/.local/share/session-relay/inbox/` にだけ保存します。
@@ -233,3 +235,14 @@ MCPサーバーを登録すると `Cloudflare` というIdPが自動で入るが
 直し方: **Integrations → Identity providers → Add an identity provider → One-time PIN** を追加する。
 メールに届く6桁コードでログインできるようになる。アプリ側が
 `Accept all available identity providers` のままなら、追加するだけで選べるようになる。
+
+
+## Muse（Meta）からも接続できる
+
+2026-11-12に実機確認しました。この口は Claude のカスタムコネクタ専用ではなく、Cloudflare Access の Managed OAuth（動的クライアント登録＋PKCE S256）に対応したクライアントなら、同じエンドポイント・同じ作法で接続できます。relay 側の変更は不要でした。
+
+- Muse のカスタムコネクタに、このドキュメントで作った MCP エンドポイント（`https://<自分のホスト名>/mcp`）を登録する
+- 初回はブラウザで Cloudflare Access にサインインして許可する（client secret の発行や管理は不要）
+- 使えた道具は Claude のときと同じ3つ：`deposit_conversation` / `post_message` / `read_messages`
+
+プログラムから叩くクライアントへの注意：Cloudflare の Browser Integrity Check が、HTTP ライブラリ既定の User-Agent を Error 1010（browser_signature_banned）で弾くことがあります。ブラウザの User-Agent を送ると通ります。
