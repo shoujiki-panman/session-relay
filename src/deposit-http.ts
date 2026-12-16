@@ -1,9 +1,12 @@
-/** Cloudflare Tunnelの後ろで動かす、書き込み専用Streamable HTTP MCP。 */
+/** Cloudflare Tunnelの後ろで動かす、投函・作業用Streamable HTTP MCP。 */
 import type { Server as HttpServer } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { localhostHostValidation } from "@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js";
-import { type AccessVerifier } from "./cloudflare-access.ts";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { createTaskServer } from "./task-mcp.ts";
+import type { TaskQueue } from "./task-queue.ts";
+import { type AccessIdentity, type AccessVerifier } from "./cloudflare-access.ts";
 import { type Board, createBoard } from "./board.ts";
 import { createDepositServer } from "./deposit-mcp.ts";
 import { type Inbox, createInbox } from "./inbox.ts";
@@ -15,6 +18,8 @@ interface DepositHttpOptions {
   readonly verifyAccess: AccessVerifier;
   readonly inbox?: Inbox;
   readonly board?: Board;
+  readonly tasks?: TaskQueue;
+  readonly verifyTasks?: AccessVerifier;
 }
 
 const rpcError = (message: string): object => ({
@@ -23,7 +28,8 @@ const rpcError = (message: string): object => ({
   id: null,
 });
 
-function requireAccess(verify: AccessVerifier): RequestHandler {
+const identity = new WeakMap<express.Request, AccessIdentity>();
+function requireAccess(verify: AccessVerifier, tasks?: TaskQueue): RequestHandler {
   return async (request, response, next) => {
     const token = request.header("cf-access-jwt-assertion");
     if (!token) {
@@ -31,7 +37,12 @@ function requireAccess(verify: AccessVerifier): RequestHandler {
       return;
     }
     try {
-      await verify(token);
+      const user = await verify(token);
+      if (tasks && !tasks.owns(user)) {
+        response.status(403).json(rpcError("Access denied"));
+        return;
+      }
+      if (user) identity.set(request, user);
       next();
     } catch {
       response.status(403).json(rpcError("Cloudflare Access JWT is invalid"));
@@ -55,10 +66,27 @@ export function createDepositHttpApp(options: DepositHttpOptions): express.Expre
   app.get("/healthz", (_request, response) => {
     response.json({ ok: true });
   });
-  app.use("/mcp", requireAccess(options.verifyAccess));
-  app.use("/mcp", express.json({ limit: "1mb" }));
-  app.post("/mcp", async (request, response) => {
-    const server = createDepositServer(inbox, board);
+  mount(app, "/mcp", requireAccess(options.verifyAccess), () => createDepositServer(inbox, board));
+  const queue = options.tasks;
+  if (queue) {
+    mount(app, "/tasks", requireAccess(options.verifyTasks ?? options.verifyAccess, queue), (request) => {
+      const user = identity.get(request);
+      if (!queue.owns(user)) throw new Error("Access denied");
+      return createTaskServer(queue, user);
+    });
+  }
+  app.use(bodyError);
+  return app;
+}
+
+function mount(
+  app: express.Express, path: string, authenticate: RequestHandler,
+  create: (request: express.Request) => McpServer,
+): void {
+  app.use(path, authenticate);
+  app.use(path, express.json({ limit: path === "/tasks" ? "16kb" : "1mb" }));
+  app.post(path, async (request, response) => {
+    const server = create(request);
     // sessionIdGeneratorを渡さない＝ステートレス（公式の `sessionIdGenerator: undefined` と同じ）
     const transport = new StreamableHTTPServerTransport({});
     try {
@@ -73,10 +101,8 @@ export function createDepositHttpApp(options: DepositHttpOptions): express.Expre
       await server.close();
     }
   });
-  app.get("/mcp", (_request, response) => response.status(405).json(rpcError("Method not allowed")));
-  app.delete("/mcp", (_request, response) => response.status(405).json(rpcError("Method not allowed")));
-  app.use(bodyError);
-  return app;
+  app.get(path, (_request, response) => response.status(405).json(rpcError("Method not allowed")));
+  app.delete(path, (_request, response) => response.status(405).json(rpcError("Method not allowed")));
 }
 
 export function depositPort(environment: NodeJS.ProcessEnv = process.env): number {
@@ -95,6 +121,12 @@ export async function listenForDeposits(
   const app = createDepositHttpApp(options);
   return await new Promise((resolve, reject) => {
     const server = app.listen(port, LOOPBACK);
+    const queue = options.tasks;
+    if (queue) {
+      const sweep = setInterval(() => { queue.sweep(); }, 60_000);
+      sweep.unref();
+      server.once("close", () => { clearInterval(sweep); queue.shutdown(); });
+    }
     server.once("error", reject);
     server.once("listening", () => {
       resolve(server);

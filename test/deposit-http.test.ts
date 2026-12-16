@@ -1,4 +1,4 @@
-/** 公開用HTTPにも書き込み道具1つしか無く、Access JWT必須であることを確かめる。 */
+/** 通常のHTTPに作業やローカル履歴の道具を出さず、Access JWT必須であることを確かめる。 */
 import { mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
@@ -14,8 +14,8 @@ const TOKEN = "signed-by-access";
 const root = mkdtempSync(join(tmpdir(), "session-relay-deposit-http-"));
 const inbox = createInbox(join(root, "inbox"));
 const client = new Client({ name: "deposit-http-test", version: "0" });
-const verifyAccess = (token: string): Promise<void> =>
-  token === TOKEN ? Promise.resolve() : Promise.reject(new Error("invalid token"));
+const verifyAccess = (token: string): Promise<undefined> =>
+  token === TOKEN ? Promise.resolve(undefined) : Promise.reject(new Error("invalid token"));
 
 let endpoint = new URL("http://127.0.0.1/");
 let server: Awaited<ReturnType<typeof listenForDeposits>>;
@@ -113,4 +113,9 @@ it("利用者が指定するポートを厳密に検査する", () => {
   expect(depositPort({ SESSION_RELAY_DEPOSIT_PORT: "31415" })).toBe(31_415);
   expect(() => depositPort({ SESSION_RELAY_DEPOSIT_PORT: "0" })).toThrow(/1〜65535/);
   expect(() => depositPort({ SESSION_RELAY_DEPOSIT_PORT: "12x" })).toThrow(/整数/);
+});
+
+it("初期状態では認証済みでも作業用の入り口が存在しない", async () => {
+  const response = await fetch(new URL("/tasks", endpoint), { method: "POST", headers: { "Cf-Access-Jwt-Assertion": TOKEN } });
+  expect(response.status).toBe(404);
 });

@@ -49,6 +49,8 @@
     "dist",
     "bin",
     "skills",
+    "docs/mac-tasks-ja.md",
+    "examples/tasks",
     "README.md",
     "SECURITY.md",
     "CHANGELOG.md",

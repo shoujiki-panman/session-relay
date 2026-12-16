@@ -31,6 +31,9 @@ export const USAGE = `会話を別スレッド／別ハーネスへ渡す
   relay mcp                  MCPサーバーとして話す（AIが自分で取りに来る）
   relay mcp-deposit          会話を預けるだけのMCP（ローカル会話は読めない）
   relay mcp-deposit-http     Cloudflare Access必須のHTTP投函口（127.0.0.1限定）
+  relay tasks demo           会話や画面を使わず、ローカルで作業の往復を試す
+  relay tasks init <メール>  Macで許可する作業の設定を作成（relay tasks check で確認）
+  relay mcp-deposit-http --tasks   作業専用の /tasks も有効にする
   relay install [--dry-run]  MCPとスキルをまとめて登録する
   relay doctor [--fix] [--json]
                              登録と生存（受け口・トンネル）を検査する。--fix で落ちた常駐を起こす

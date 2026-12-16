@@ -31,6 +31,7 @@ const SHAPES: readonly SecretShape[] = [
   { kind: "Googleの鍵", pattern: /\bAIza[0-9A-Za-z_-]{35}/g },
   { kind: "Slackのトークン", pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}/g },
   { kind: "Stripeの鍵", pattern: /\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}/g },
+  { kind: "Relayの作業受付番号", pattern: /\brlt_[A-Za-z0-9_-]{32}/g },
   {
     kind: "JWT",
     pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,

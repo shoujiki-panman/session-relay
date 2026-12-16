@@ -1,6 +1,6 @@
 # Privacy policy — session-relay
 
-Last updated: 2026-10-07
+Last updated: 2026-12-17
 
 session-relay is a tool that runs on your own computer. The author does not run any server for it and receives no data from it: no conversations, no usage statistics, no crash reports.
 
@@ -33,6 +33,7 @@ Nothing. The plugin makes no network requests. Data leaves your computer only in
 The npm package has optional features that the plugin does not install or turn on. You set them up yourself, by hand, following the [README](README.md):
 
 - **Deposit box reachable from your phone.** It runs behind a Cloudflare Tunnel and Cloudflare Access that you configure in your own Cloudflare account. Conversations you deposit travel through Cloudflare to your own computer, under [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
+- **Mac tasks.** Only the optional `--tasks` mode exposes a separate `/tasks` endpoint. It shows the names of locally approved actions to the configured owner. Requests and replies travel through your MCP client and Cloudflare. Relay keeps task state and results in memory for up to six hours after completion, subject to cleanup and restart. Reading a result requires the matching verified identity and ticket. Treat tickets as private. The default reply is a status. An action can opt in to receiving a brief and returning a short summary. The optional Freefall presets use local commands without streaming images or audio. Programs you register run with your OS permissions and may have their own storage or network access. See [setup and limitations](docs/mac-tasks-ja.md).
 - **"Good time to clear" hint.** Only when you set `TYPESAFE_API_KEY`, the last six exchanges of your conversation are sent to TypeSafe to decide whether a conversation has reached a natural break, under [TypeSafe's privacy policy](https://typesafe.ai/privacy).
 
 ## Children

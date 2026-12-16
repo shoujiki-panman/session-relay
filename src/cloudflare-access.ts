@@ -1,5 +1,5 @@
 /** Cloudflare Accessが付けるJWTを、公開鍵・issuer・audienceまで検証する。 */
-import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 
 const TEAM_SUFFIX = ".cloudflareaccess.com";
 
@@ -8,7 +8,14 @@ export interface CloudflareAccessConfig {
   readonly audience: string;
 }
 
-export type AccessVerifier = (token: string) => Promise<void>;
+export interface AccessIdentity {
+  readonly email: string;
+  readonly subject: string;
+  readonly client: string;
+}
+
+// 本人に結び付けられない認証（サービス用など）は、従来の投函口だけに使える。
+export type AccessVerifier = (token: string) => Promise<AccessIdentity | undefined>;
 
 function normalizeTeamDomain(given: string): string {
   let url: URL;
@@ -35,13 +42,19 @@ export function readCloudflareAccessConfig(
   return { teamDomain: normalizeTeamDomain(domain), audience };
 }
 
-export function createCloudflareAccessVerifier(config: CloudflareAccessConfig): AccessVerifier {
-  const keys = createRemoteJWKSet(new URL(`${config.teamDomain}/cdn-cgi/access/certs`));
+export function createCloudflareAccessVerifier(
+  config: CloudflareAccessConfig,
+  keys: JWTVerifyGetKey = createRemoteJWKSet(new URL(`${config.teamDomain}/cdn-cgi/access/certs`)),
+): AccessVerifier {
   return async (token) => {
-    await jwtVerify(token, keys, {
+    const { payload } = await jwtVerify(token, keys, {
       issuer: config.teamDomain,
       audience: config.audience,
       algorithms: ["RS256"],
     });
+    const { sub, email, exp } = payload;
+    if (!sub?.trim() || typeof email !== "string" || exp === undefined) return;
+    const client = payload["client_id"] ?? payload["azp"];
+    return { email: email.toLowerCase(), subject: sub, client: typeof client === "string" ? client : "" };
   };
 }
